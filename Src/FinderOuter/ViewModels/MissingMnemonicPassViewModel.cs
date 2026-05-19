@@ -30,7 +30,7 @@ namespace FinderOuter.ViewModels
             CompareInputTypeList = ListHelper.GetEnumDescItems<CompareInputType>().ToArray();
             SelectedCompareInputType = CompareInputTypeList.First();
             MnService = new MnemonicExtensionService(Result);
-            PassRecoveryModeList = ListHelper.GetEnumDescItems<PassRecoveryMode>().ToArray();
+            PassRecoveryModeList = ListHelper.GetEnumDescItems<PassRecoveryMode>(PassRecoveryMode.WordList).ToArray();
             SelectedPassRecoveryMode = PassRecoveryModeList.First();
 
             IObservable<bool> isFindEnabled = this.WhenAnyValue(

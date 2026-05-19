@@ -32,6 +32,7 @@ namespace FinderOuter.Services.SearchSpaces
         public int[] PermutationSizes { get; private set; }
 
         public string[] AllWords { get; set; }
+        public byte[] AlphaAllValues { get; private set; }
 
 
         public bool Process(string hex, int passLength, out string error)
@@ -222,6 +223,29 @@ namespace FinderOuter.Services.SearchSpaces
             }
 
             AllValues = stream.ToByteArray();
+
+            error = string.Empty;
+            return true;
+        }
+
+
+        public bool SetAlphanumericValues(byte[] allValues, out string error)
+        {
+            if (allValues == null || allValues.Length == 0)
+            {
+                error = "No character values defined.";
+                return false;
+            }
+            if (PasswordLength > Sha512Fo.BlockByteSize)
+            {
+                error = "Password is too long (bigger than SHA512 block size).";
+                return false;
+            }
+
+            MaxPasswordSize = PasswordLength;
+            AlphaAllValues = allValues;
+            PermutationCounts = new int[PasswordLength];
+            Array.Fill(PermutationCounts, allValues.Length);
 
             error = string.Empty;
             return true;
