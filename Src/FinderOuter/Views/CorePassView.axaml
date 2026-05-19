@@ -25,18 +25,35 @@
                    Grid.Column="1"
                    Grid.Row="0"/>
 
-    <Grid RowDefinitions="auto,*" Grid.Column="1" Grid.Row="1">
+    <!-- Col 1, Row 1: Mode selector + Open button (word-list only) -->
+    <Grid RowDefinitions="auto,auto,*" Grid.Column="1" Grid.Row="1">
+      <ComboBox ItemsSource="{Binding PassRecoveryModeList}"
+                SelectedItem="{Binding SelectedPassRecoveryMode}"
+                Grid.Row="0">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding Value}"
+                       ToolTip.Tip="{Binding Description}"/>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+
       <Button Content="Open"
               ToolTip.Tip="Open a .txt file containing a list of possible words or characters in the password. Separate each item with a new line"
               Command="{Binding Open}"
               Width="70"
-              Grid.Row="0"/>
+              IsVisible="{Binding IsWordListMode}"
+              Grid.Row="1"/>
       <TextBlock Text="{Binding OpenResult}"
+                 IsVisible="{Binding IsWordListMode}"
                  Margin="2"
-                 Grid.Row="1"/>
+                 Grid.Row="2"/>
     </Grid>
 
-    <Grid ColumnDefinitions="*,2*,auto" RowDefinitions="auto,*" Grid.Column="0" Grid.Row="1">
+    <!-- Col 0, Row 1: Word list UI (word-list mode) -->
+    <Grid ColumnDefinitions="*,2*,auto" RowDefinitions="auto,*"
+          IsVisible="{Binding IsWordListMode}"
+          Grid.Column="0" Grid.Row="1">
       <Button Content="Start"
               Command="{Binding StartCommand}"
               Width="70"
@@ -111,6 +128,39 @@
                 Margin="2"
                 Grid.Row="2"/>
       </Grid>
+    </Grid>
+
+    <!-- Col 0, Row 1: Alphanumeric/CustomChars UI (non-word-list modes) -->
+    <Grid IsVisible="{Binding !IsWordListMode}"
+          Grid.Column="0" Grid.Row="1"
+          Margin="5">
+      <Grid ColumnDefinitions="auto,auto,*" RowDefinitions="*,*"
+            IsVisible="{Binding IsCheckBoxVisible}">
+        <CheckBox Content="Upper case (A-Z)"
+                  IsChecked="{Binding IsUpperCase}"
+                  Grid.Column="0"
+                  Grid.Row="0"/>
+        <CheckBox Content="Lower case (a-z)"
+                  IsChecked="{Binding IsLowerCase}"
+                  Grid.Column="0"
+                  Grid.Row="1"/>
+        <CheckBox Content="Numbers (0-9)"
+                  IsChecked="{Binding IsNumber}"
+                  Grid.Column="1"
+                  Grid.Row="0"/>
+        <CheckBox Content="{Binding AllSymbols}"
+                  IsChecked="{Binding IsSymbol}"
+                  Grid.Column="1"
+                  Grid.Row="1"/>
+        <CheckBox Content="Space"
+                  IsChecked="{Binding UseSpace}"
+                  Grid.Column="2"
+                  Grid.Row="0"/>
+      </Grid>
+
+      <TextBox Text="{Binding CustomChars}"
+               Watermark="Enter custom password characters here (no space needed)"
+               IsVisible="{Binding !IsCheckBoxVisible}"/>
     </Grid>
 
   </Grid>

@@ -28,6 +28,25 @@ namespace FinderOuter.Services
 
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static unsafe bool MoveNextAlpha(int* items, int len, int max)
+        {
+            for (int i = len - 1; i >= 0; i--)
+            {
+                items[i]++;
+                if (items[i] == max)
+                {
+                    items[i] = 0;
+                }
+                else
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe bool MoveNext(PermutationVar* items, int len)
         {
             for (int i = len - 1; i >= 0; i--)
@@ -191,6 +210,134 @@ namespace FinderOuter.Services
             report.Timer.Start();
 
             await Task.Run(StartParallel);
+
+            report.Finalize();
+        }
+
+
+        public unsafe void MainLoopAlphanumeric(int firstItem, ParallelLoopState loopState)
+        {
+            using Aes aes = Aes.Create();
+            aes.KeySize = 256;
+            aes.Mode = CipherMode.ECB;
+            aes.Padding = PaddingMode.None;
+
+            int passLen = searchSpace.PasswordLength;
+            byte[] allValues = searchSpace.AlphaAllValues;
+            int valCount = allValues.Length;
+            int totalLen = passLen + searchSpace.Salt.Length;
+
+            int[] items = new int[passLen];
+            items[0] = firstItem;
+
+            byte[] passBa = new byte[searchSpace.MaxPasswordSize + searchSpace.Salt.Length];
+            Buffer.BlockCopy(searchSpace.Salt, 0, passBa, passLen, searchSpace.Salt.Length);
+
+            ulong* ptr = stackalloc ulong[Sha512Fo.UBufferSize];
+            ulong* wPt = ptr + 8;
+
+            fixed (byte* passBaPt = &passBa[0], valPt = &allValues[0])
+            fixed (int* itemsPt = &items[0])
+            {
+                do
+                {
+                    if (loopState.IsStopped)
+                    {
+                        return;
+                    }
+
+                    for (int i = 0; i < passLen; i++)
+                    {
+                        passBaPt[i] = valPt[itemsPt[i]];
+                    }
+
+                    Sha512Fo.Init(ptr);
+                    Sha512Fo.CompressData(passBaPt, totalLen, totalLen, ptr, wPt);
+
+                    wPt[08] = 0b10000000_00000000_00000000_00000000_00000000_00000000_00000000_00000000UL;
+                    wPt[09] = 0;
+                    wPt[10] = 0;
+                    wPt[11] = 0;
+                    wPt[12] = 0;
+                    wPt[13] = 0;
+                    wPt[14] = 0;
+                    wPt[15] = 512;
+                    for (int i = 0; i < searchSpace.Iteration - 1; i++)
+                    {
+                        *(Block64*)wPt = *(Block64*)ptr;
+
+                        Sha512Fo.Init(ptr);
+                        Sha512Fo.Compress64(ptr, wPt);
+                    }
+
+                    aes.Key = new byte[32]
+                    {
+                        (byte)(ptr[0] >> 56), (byte)(ptr[0] >> 48), (byte)(ptr[0] >> 40), (byte)(ptr[0] >> 32),
+                        (byte)(ptr[0] >> 24), (byte)(ptr[0] >> 16), (byte)(ptr[0] >> 8), (byte)ptr[0],
+
+                        (byte)(ptr[1] >> 56), (byte)(ptr[1] >> 48), (byte)(ptr[1] >> 40), (byte)(ptr[1] >> 32),
+                        (byte)(ptr[1] >> 24), (byte)(ptr[1] >> 16), (byte)(ptr[1] >> 8), (byte)ptr[1],
+
+                        (byte)(ptr[2] >> 56), (byte)(ptr[2] >> 48), (byte)(ptr[2] >> 40), (byte)(ptr[2] >> 32),
+                        (byte)(ptr[2] >> 24), (byte)(ptr[2] >> 16), (byte)(ptr[2] >> 8), (byte)ptr[2],
+
+                        (byte)(ptr[3] >> 56), (byte)(ptr[3] >> 48), (byte)(ptr[3] >> 40), (byte)(ptr[3] >> 32),
+                        (byte)(ptr[3] >> 24), (byte)(ptr[3] >> 16), (byte)(ptr[3] >> 8), (byte)ptr[3]
+                    };
+
+                    using ICryptoTransform decryptor = aes.CreateDecryptor();
+                    byte[] decryptedResult = new byte[16];
+                    decryptor.TransformBlock(searchSpace.Encrypted, 0, 16, decryptedResult, 0);
+
+                    bool isCorrect = true;
+                    for (int i = 0; i < searchSpace.XOR.Length; i++)
+                    {
+                        if ((searchSpace.XOR[i] ^ decryptedResult[i]) != 16)
+                        {
+                            isCorrect = false;
+                            break;
+                        }
+                    }
+
+                    if (isCorrect)
+                    {
+                        loopState.Stop();
+                        report.FoundAnyResult = true;
+
+                        char[] temp = new char[passLen];
+                        for (int i = 0; i < passLen; i++)
+                        {
+                            temp[i] = (char)valPt[itemsPt[i]];
+                        }
+                        report.AddMessageSafe($"Password is: {new string(temp)}");
+                        return;
+                    }
+
+                } while (MoveNextAlpha(itemsPt + 1, passLen - 1, valCount));
+            }
+
+            report.IncrementProgress();
+        }
+
+
+        private void StartAlphanumericParallel()
+        {
+            int max = searchSpace.AlphaAllValues.Length;
+            report.SetProgressStep(max);
+            ParallelOptions opts = report.BuildParallelOptions();
+            Parallel.For(0, max, opts, (firstItem, state) => MainLoopAlphanumeric(firstItem, state));
+        }
+
+
+        public async void FindAlphanumeric(CorePassSearchSpace ss)
+        {
+            report.Init();
+
+            searchSpace = ss;
+            report.SetTotal(searchSpace.GetTotal());
+            report.Timer.Start();
+
+            await Task.Run(StartAlphanumericParallel);
 
             report.Finalize();
         }

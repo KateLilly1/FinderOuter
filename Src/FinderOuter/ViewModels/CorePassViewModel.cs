@@ -1,4 +1,4 @@
-﻿// The FinderOuter
+// The FinderOuter
 // Copyright (c) 2020 Coding Enthusiast
 // Distributed under the MIT software license, see the accompanying
 // file LICENCE or http://www.opensource.org/licenses/mit-license.php.
@@ -27,6 +27,16 @@ namespace FinderOuter.ViewModels
         {
             Result.Settings = settings;
             Service = new(Result);
+
+            PassRecoveryModeList = ListHelper.GetEnumDescItems<PassRecoveryMode>().ToArray();
+            SelectedPassRecoveryMode = PassRecoveryModeList.First();
+
+            this.WhenAnyValue(x => x.SelectedPassRecoveryMode.Value)
+                .Subscribe(x =>
+                {
+                    IsWordListMode = x == PassRecoveryMode.WordList;
+                    IsCheckBoxVisible = x == PassRecoveryMode.Alphanumeric;
+                });
 
             IObservable<bool> isFindEnabled = this.WhenAnyValue(
                 x => x.Input,
@@ -58,14 +68,97 @@ namespace FinderOuter.ViewModels
 
         public override string OptionName => "Bitcoin Core wallet pass";
         public override string Description => $"This option can recover bitcoin core wallet.dat encryption password." +
-            $"{Environment.NewLine}";
+            $"{Environment.NewLine}" +
+            $"Select a recovery mode: Word list (provide possible words/chars per position), " +
+            $"Alphanumeric (brute-force with character sets), or Custom characters (define your own char set).";
 
         public static string PassLenToolTip => "Number of words in the passphrase.";
+        public static string AllSymbols => $"Symbols ({ConstantsFO.AllSymbols})";
 
         private readonly CorePassSearchSpace searchSpace = new();
 
         public CorePassService Service { get; }
         public IFileManager FileMan { get; set; } = new FileManager();
+        public IPasswordService PassService { get; set; } = new PasswordService();
+
+        public IEnumerable<DescriptiveItem<PassRecoveryMode>> PassRecoveryModeList { get; }
+
+        private DescriptiveItem<PassRecoveryMode> _recMode;
+        public DescriptiveItem<PassRecoveryMode> SelectedPassRecoveryMode
+        {
+            get => _recMode;
+            set => this.RaiseAndSetIfChanged(ref _recMode, value);
+        }
+
+        private bool _isWordListMode = true;
+        public bool IsWordListMode
+        {
+            get => _isWordListMode;
+            set => this.RaiseAndSetIfChanged(ref _isWordListMode, value);
+        }
+
+        private bool _isChkVisible;
+        public bool IsCheckBoxVisible
+        {
+            get => _isChkVisible;
+            set => this.RaiseAndSetIfChanged(ref _isChkVisible, value);
+        }
+
+        private bool _isUpper;
+        public bool IsUpperCase
+        {
+            get => _isUpper;
+            set => this.RaiseAndSetIfChanged(ref _isUpper, value);
+        }
+
+        private bool _isLower;
+        public bool IsLowerCase
+        {
+            get => _isLower;
+            set => this.RaiseAndSetIfChanged(ref _isLower, value);
+        }
+
+        private bool _isNum;
+        public bool IsNumber
+        {
+            get => _isNum;
+            set => this.RaiseAndSetIfChanged(ref _isNum, value);
+        }
+
+        private bool _isSym;
+        public bool IsSymbol
+        {
+            get => _isSym;
+            set => this.RaiseAndSetIfChanged(ref _isSym, value);
+        }
+
+        private bool _useSpace;
+        public bool UseSpace
+        {
+            get => _useSpace;
+            set => this.RaiseAndSetIfChanged(ref _useSpace, value);
+        }
+
+        private string _customChars;
+        public string CustomChars
+        {
+            get => _customChars;
+            set => this.RaiseAndSetIfChanged(ref _customChars, value);
+        }
+
+        public PasswordType PassType
+        {
+            get
+            {
+                PasswordType result = PasswordType.None;
+                if (IsUpperCase) result |= PasswordType.UpperCase;
+                if (IsLowerCase) result |= PasswordType.LowerCase;
+                if (IsNumber) result |= PasswordType.Numbers;
+                if (IsSymbol) result |= PasswordType.Symbols;
+                if (UseSpace) result |= PasswordType.Space;
+                return result;
+            }
+        }
 
 
         private int _passLen = 1;
@@ -177,47 +270,89 @@ namespace FinderOuter.ViewModels
 
         public override async void Find()
         {
-            if (isChanged && IsProcessed)
+            if (IsWordListMode)
             {
-                MessageBoxResult res = await WinMan.ShowMessageBox(MessageBoxType.YesNo, ConstantsFO.ChangedMessage);
-                if (res == MessageBoxResult.Yes)
+                if (isChanged && IsProcessed)
                 {
-                    IsProcessed = false;
-                }
-                else
-                {
-                    ResetSearchSpace();
-                    return;
-                }
-            }
-
-            if (!IsProcessed)
-            {
-                if (searchSpace.AllWords is null || searchSpace.AllWords.Length == 0)
-                {
-                    Result.AddMessage("No password list is defined yet. Use the \"Open\" button to set it.");
-                    return;
-                }
-                Start();
-                foreach (ObservableCollection<string> item in allItems)
-                {
-                    foreach (string word in searchSpace.AllWords)
+                    MessageBoxResult res = await WinMan.ShowMessageBox(MessageBoxType.YesNo, ConstantsFO.ChangedMessage);
+                    if (res == MessageBoxResult.Yes)
                     {
-                        item.Add(word);
+                        IsProcessed = false;
+                    }
+                    else
+                    {
+                        ResetSearchSpace();
+                        return;
+                    }
+                }
+
+                if (!IsProcessed)
+                {
+                    if (searchSpace.AllWords is null || searchSpace.AllWords.Length == 0)
+                    {
+                        Result.AddMessage("No password list is defined yet. Use the \"Open\" button to set it.");
+                        return;
+                    }
+                    Start();
+                    foreach (ObservableCollection<string> item in allItems)
+                    {
+                        foreach (string word in searchSpace.AllWords)
+                        {
+                            item.Add(word);
+                        }
+                    }
+                }
+
+                if (IsProcessed)
+                {
+                    if (searchSpace.SetValues(allItems.Select(x => x.ToArray()).ToArray(), out string error))
+                    {
+                        Service.Find(searchSpace);
+                        ResetSearchSpace();
+                    }
+                    else
+                    {
+                        Result.AddMessage(error);
                     }
                 }
             }
-
-            if (IsProcessed)
+            else
             {
-                if (searchSpace.SetValues(allItems.Select(x => x.ToArray()).ToArray(), out string error))
+                byte[] allValues;
+                string error;
+                bool success;
+
+                if (SelectedPassRecoveryMode.Value == PassRecoveryMode.Alphanumeric)
                 {
-                    Service.Find(searchSpace);
-                    ResetSearchSpace();
+                    success = PassService.TryGetAllValues(PassType, out allValues, out error);
                 }
                 else
                 {
-                    Result.AddMessage(error);
+                    success = PassService.TryGetAllValues(CustomChars, out allValues, out error);
+                }
+
+                if (!success)
+                {
+                    Result.Init();
+                    Result.Fail(error);
+                    return;
+                }
+
+                if (!searchSpace.Process(Input, PassLength, out error))
+                {
+                    Result.Init();
+                    Result.Fail(error);
+                    return;
+                }
+
+                if (searchSpace.SetAlphanumericValues(allValues, out error))
+                {
+                    Service.FindAlphanumeric(searchSpace);
+                }
+                else
+                {
+                    Result.Init();
+                    Result.Fail(error);
                 }
             }
         }

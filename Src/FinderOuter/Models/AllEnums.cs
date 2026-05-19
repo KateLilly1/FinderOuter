@@ -99,6 +99,8 @@ namespace FinderOuter.Models
 
     public enum PassRecoveryMode
     {
+        [Description("Word list per position")]
+        WordList,
         [Description("A password consisting of random characters")]
         Alphanumeric,
         [Description("Custom password characters")]
