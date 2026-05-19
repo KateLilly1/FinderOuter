@@ -25,6 +25,7 @@ namespace FinderOuter.ViewModels
                 new MissingMiniPrivateKeyViewModel(Settings),
                 new MissingBip38PassViewModel(Settings),
                 new CorePassViewModel(Settings),
+                new EthKeystoreViewModel(Settings),
                 new MissingMnemonicViewModel(Settings),
                 new MissingMnemonicPassViewModel(Settings),
                 new MissingBip32PathViewModel(),
